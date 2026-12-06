@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artemis II Mission Tracker — Simulador Orbital 3D</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <!-- Contenedor del lienzo 3D WebGL -->
+  <div id="scene-container" aria-label="Visualización orbital 3D de Artemis II"></div>
+
+  <!-- HUD (Esquina superior izquierda) -->
+  <aside id="hud" class="hud-panel" aria-label="HUD de telemetría de misión">
+    <div class="hud-header">
+      <span class="hud-dot"></span>
+      <h1>ARTEMIS II // ORION</h1>
+    </div>
+    <div class="hud-grid">
+      <div class="hud-row">
+        <span class="hud-label">MET</span>
+        <span id="hud-met" class="hud-value hud-met">T+ 000:00:00:00</span>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">DIST. TIERRA</span>
+        <span id="hud-dist-earth" class="hud-value">6,371 km</span>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">DIST. LUNA</span>
+        <span id="hud-dist-moon" class="hud-value">384,400 km</span>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">VELOCIDAD</span>
+        <span id="hud-velocity" class="hud-value">0 km/h</span>
+      </div>
+      <div class="hud-row hud-phase-row">
+        <span class="hud-label">FASE</span>
+        <span id="hud-phase" class="hud-phase-badge">LANZAMIENTO Y ASCENSO</span>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-toggle-chart" class="hud-mini-btn" type="button" title="Mostrar u ocultar gráfica de telemetría">
+        📊 Telemetría
+      </button>
+      <button id="btn-toggle-crew" class="hud-mini-btn" type="button" title="Mostrar información de la tripulación">
+        👩‍🚀 Tripulación (4)
+      </button>
+    </div>
+  </aside>
+
+  <!-- Panel de Gráfica de Telemetría (Chart.js, colapsable) -->
+  <section id="chart-panel" class="chart-panel hidden" aria-label="Gráfica de telemetría">
+    <div class="chart-header">
+      <span>PERFIL DE TELEMETRÍA (DIST. Y VELOCIDAD)</span>
+      <button id="btn-close-chart" class="icon-close-btn" type="button" aria-label="Cerrar gráfica">✕</button>
+    </div>
+    <div class="chart-body">
+      <canvas id="telemetry-chart"></canvas>
+    </div>
+  </section>
+
+  <!-- Botones de Cámara (Esquina superior derecha) -->
+  <nav id="camera-controls" class="camera-controls" aria-label="Vistas de cámara">
+    <button class="cam-btn" data-camera="earth" type="button">🌍 <span>Vista Tierra</span></button>
+    <button class="cam-btn" data-camera="moon" type="button">🌑 <span>Vista Luna</span></button>
+    <button class="cam-btn" data-camera="orion" type="button">🚀 <span>Seguir a Orion</span></button>
+    <button class="cam-btn active" data-camera="overview" type="button">🔭 <span>Vista General</span></button>
+    <button class="cam-btn" data-camera="earthrise" type="button">🌅 <span>Salida de la Tierra</span></button>
+  </nav>
+
+  <!-- Panel de Eventos de Misión (Sidebar derecho, colapsable) -->
+  <aside id="events-sidebar" class="events-sidebar" aria-label="Línea de eventos de misión">
+    <button id="btn-toggle-sidebar" class="sidebar-toggle" type="button" aria-label="Colapsar o expandir panel de eventos" title="Colapsar o expandir eventos">
+      <span id="sidebar-toggle-icon">❯</span>
+    </button>
+    <div class="sidebar-header">
+      <h2>EVENTOS DE MISIÓN</h2>
+      <span id="events-count" class="events-count">25</span>
+    </div>
+    <ul id="events-list" class="events-list"></ul>
+  </aside>
+
+  <!-- Tooltip de Tripulación (Hover/Click sobre Orion) -->
+  <div id="crew-tooltip" class="crew-tooltip hidden" role="dialog" aria-label="Tripulación de Artemis II">
+    <div class="crew-tooltip-header">
+      <span>🚀 TRIPULACIÓN ORION // ARTEMIS II</span>
+      <button id="btn-close-crew" class="icon-close-btn" type="button" aria-label="Cerrar información de tripulación">✕</button>
+    </div>
+    <ul id="crew-list" class="crew-list"></ul>
+  </div>
+
+  <!-- Barra de Línea de Tiempo (Inferior) -->
+  <footer id="timeline-bar" class="timeline-bar" aria-label="Controles de línea de tiempo">
+    <div class="timeline-controls-row">
+      <div class="transport-controls">
+        <button id="btn-prev-event" class="ctrl-btn" type="button" title="Evento anterior">⏪</button>
+        <button id="btn-play-pause" class="ctrl-btn ctrl-play" type="button" title="Reproducir / Pausar">⏸️</button>
+        <button id="btn-next-event" class="ctrl-btn" type="button" title="Evento siguiente">⏩</button>
+      </div>
+
+      <div class="speed-selector" role="group" aria-label="Velocidad de simulación">
+        <button class="speed-btn" data-speed="1" type="button">1x</button>
+        <button class="speed-btn" data-speed="10" type="button">10x</button>
+        <button class="speed-btn active" data-speed="100" type="button">100x</button>
+        <button class="speed-btn" data-speed="1000" type="button">1000x</button>
+      </div>
+
+      <div class="timeline-readout">
+        <span id="timeline-event-label" class="timeline-event-label">Lanzamiento</span>
+        <span id="timeline-range-label" class="timeline-range-label">T+0d → T+10d</span>
+      </div>
+    </div>
+
+    <div class="slider-wrapper">
+      <div id="timeline-markers" class="timeline-markers" aria-hidden="false"></div>
+      <input
+        id="timeline-slider"
+        class="timeline-slider"
+        type="range"
+        min="0"
+        max="864000"
+        step="60"
+        value="0"
+        aria-label="Control deslizante de tiempo transcurrido de misión (MET)"
+      />
+    </div>
+  </footer>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
